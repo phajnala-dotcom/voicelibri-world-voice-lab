@@ -1,0 +1,18 @@
+{
+  "name": "VoiceLibri WORLD Voice Lab",
+  "short_name": "WORLD Lab",
+  "description": "Mobile PWA for experimenting with VoiceLibri character voice filter presets.",
+  "start_url": "/voicelibri-world-voice-lab/",
+  "scope": "/voicelibri-world-voice-lab/",
+  "display": "standalone",
+  "background_color": "#101820",
+  "theme_color": "#101820",
+  "icons": [
+    {
+      "src": "/voicelibri-world-voice-lab/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
