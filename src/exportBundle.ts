@@ -1,12 +1,11 @@
 import { BlobReader, BlobWriter, ZipWriter } from '@zip.js/zip.js';
 import { encodeWav } from './audio';
-import type { ExportArtifacts, ProcessingInfo, SourceInfo, VoiceSettings } from './types';
+import type { ChangedSetting, ExportArtifacts, ProcessingInfo, SourceInfo } from './types';
 
 interface ExportInput {
   samples: Float32Array;
   sampleRate: number;
   source: SourceInfo;
-  settings: VoiceSettings;
   processing: ProcessingInfo;
   warnings: string[];
 }
@@ -116,19 +115,17 @@ function makeTextLog(input: ExportInput): string {
     `Output peak: ${input.processing.loudness.outputPeak.toFixed(6)}`,
     `Loudness gain applied: ${input.processing.loudness.gainApplied.toFixed(6)}`,
     '',
-    'Slider values:',
-    `Pitch: ${input.settings.pitchSemitones.toFixed(2)} semitones`,
-    `Formant shift: ${input.settings.formantShift.toFixed(0)} percent`,
-    `Tone tilt: ${input.settings.spectralTilt.toFixed(0)} percent`,
-    `Aperiodic texture: ${input.settings.texture.toFixed(0)} percent`,
-    `Micro roughness: ${input.settings.roughness.toFixed(0)} percent`,
-    `F0 floor: ${input.settings.f0Floor.toFixed(0)} Hz`,
-    `F0 ceiling: ${input.settings.f0Ceiling.toFixed(0)} Hz`,
-    `Analysis window: ${2 ** Math.round(input.settings.analysisWindowPower)} samples`,
-    `Transient lock: ${input.settings.transientThreshold.toFixed(2)}`,
+    'Changed sliders in final pass:',
+    ...formatChangedSettings(input.processing.changedSettings),
+    '',
+    'Cumulative adjustment history:',
+    ...input.processing.history.flatMap((pass) => [
+      `Pass ${pass.passCount} (${pass.input === 'processed' ? 'previous processed audio' : 'original audio'}):`,
+      ...formatChangedSettings(pass.changedSettings),
+    ]),
     '',
     'Notes:',
-    'PyWORLD is Python/Cython and cannot run directly on GitHub Pages. This export records the browser DSP lab settings so matching presets can be evaluated and later ported to a compiled WORLD/WASM or backend PyWORLD processor.',
+    'Only slider values changed away from defaults are listed. Defaults that were not changed are intentionally omitted. PyWORLD is Python/Cython and cannot run directly on GitHub Pages. This export records the browser DSP lab settings so matching presets can be evaluated and later ported to a compiled WORLD/WASM or backend PyWORLD processor.',
   ];
 
   if (input.warnings.length > 0) {
@@ -150,10 +147,6 @@ function makeJsonManifest(input: ExportInput, wavName: string, txtName: string):
     },
     source: input.source,
     processing: input.processing,
-    settings: {
-      ...input.settings,
-      analysisWindowSamples: 2 ** Math.round(input.settings.analysisWindowPower),
-    },
     output: {
       wavName,
       txtLogName: txtName,
@@ -169,4 +162,14 @@ function sanitizeBaseName(fileName: string): string {
   const withoutExtension = fileName.replace(/\.[^.]+$/, '');
   const sanitized = withoutExtension.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return sanitized || 'voice-sample';
+}
+
+function formatChangedSettings(changedSettings: ChangedSetting[]): string[] {
+  if (changedSettings.length === 0) {
+    return ['- none'];
+  }
+
+  return changedSettings.map((setting) => (
+    `- ${setting.label}: ${setting.formattedValue} (default ${setting.formattedDefault})`
+  ));
 }

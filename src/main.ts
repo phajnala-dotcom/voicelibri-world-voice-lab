@@ -1,7 +1,15 @@
 import './styles.css';
 import { decodeFile, encodeWav, makeObjectUrl, measureBufferRms, processVoice, processVoiceSamples } from './audio';
 import { createExportArtifacts, downloadBlob, shareZip } from './exportBundle';
-import { DEFAULT_SETTINGS, SLIDERS, type ExportArtifacts, type SourceInfo, type VoiceSettings } from './types';
+import {
+  DEFAULT_SETTINGS,
+  SLIDERS,
+  buildChangedSettings,
+  type ExportArtifacts,
+  type ProcessingPassInfo,
+  type SourceInfo,
+  type VoiceSettings,
+} from './types';
 
 interface AppState {
   file: File | null;
@@ -17,6 +25,7 @@ interface AppState {
   settings: VoiceSettings;
   cumulativeProcessing: boolean;
   processingPasses: number;
+  processingHistory: ProcessingPassInfo[];
   status: string;
   busy: boolean;
 }
@@ -35,6 +44,7 @@ const state: AppState = {
   settings: { ...DEFAULT_SETTINGS },
   cumulativeProcessing: false,
   processingPasses: 0,
+  processingHistory: [],
   status: 'Ready',
   busy: false,
 };
@@ -175,6 +185,7 @@ async function handleFileChange(event: Event): Promise<void> {
     state.processedSampleRate = null;
     state.processedWarnings = [];
     state.processingPasses = 0;
+    state.processingHistory = [];
     state.artifacts = null;
     setBusy(false, 'Loaded');
   } catch (error) {
@@ -206,15 +217,24 @@ async function processCurrentFile(): Promise<void> {
     state.processedWarnings = processed.warnings;
     state.processedUrl = makeObjectUrl(wavBlob);
     state.processingPasses = passCount;
+    const passInfo: ProcessingPassInfo = {
+      cumulativeEnabled: state.cumulativeProcessing,
+      input: useProcessedInput ? 'processed' : 'original',
+      passCount,
+      changedSettings: buildChangedSettings(state.settings),
+      loudness: processed.loudness,
+    };
+    state.processingHistory = useProcessedInput ? [...state.processingHistory, passInfo] : [passInfo];
     state.artifacts = await createExportArtifacts({
       samples: processed.samples,
       sampleRate: processed.sampleRate,
       source: state.sourceInfo,
-      settings: state.settings,
       processing: {
         cumulativeEnabled: state.cumulativeProcessing,
         input: useProcessedInput ? 'processed' : 'original',
         passCount,
+        changedSettings: passInfo.changedSettings,
+        history: state.processingHistory,
         loudness: processed.loudness,
       },
       warnings: processed.warnings,
@@ -269,6 +289,7 @@ function resetAudioState(): void {
   state.processedSampleRate = null;
   state.processedWarnings = [];
   state.processingPasses = 0;
+  state.processingHistory = [];
   state.artifacts = null;
 }
 

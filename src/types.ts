@@ -33,10 +33,29 @@ export interface LoudnessInfo {
   gainApplied: number;
 }
 
+export interface ChangedSetting {
+  key: keyof VoiceSettings;
+  label: string;
+  value: number;
+  formattedValue: string;
+  defaultValue: number;
+  formattedDefault: string;
+}
+
+export interface ProcessingPassInfo {
+  passCount: number;
+  cumulativeEnabled: boolean;
+  input: 'original' | 'processed';
+  changedSettings: ChangedSetting[];
+  loudness: LoudnessInfo;
+}
+
 export interface ProcessingInfo {
   cumulativeEnabled: boolean;
   input: 'original' | 'processed';
   passCount: number;
+  changedSettings: ChangedSetting[];
+  history: ProcessingPassInfo[];
   loudness: LoudnessInfo;
 }
 
@@ -156,3 +175,23 @@ export const SLIDERS: SliderDefinition[] = [
     format: (value) => value.toFixed(2),
   },
 ];
+
+export function buildChangedSettings(settings: VoiceSettings): ChangedSetting[] {
+  return SLIDERS.flatMap((slider) => {
+    const value = settings[slider.key];
+    const defaultValue = DEFAULT_SETTINGS[slider.key];
+
+    if (Math.abs(value - defaultValue) < 0.000001) {
+      return [];
+    }
+
+    return [{
+      key: slider.key,
+      label: slider.label,
+      value,
+      formattedValue: slider.format(value),
+      defaultValue,
+      formattedDefault: slider.format(defaultValue),
+    }];
+  });
+}
