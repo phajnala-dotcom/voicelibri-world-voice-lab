@@ -25,6 +25,12 @@ export interface ProcessedAudio {
   warnings: string[];
 }
 
+export interface ProcessingInfo {
+  cumulativeEnabled: boolean;
+  input: 'original' | 'processed';
+  passCount: number;
+}
+
 export interface ExportArtifacts {
   wavBlob: Blob;
   txtBlob: Blob;

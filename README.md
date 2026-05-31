@@ -9,6 +9,8 @@ The app runs fully in the browser. It accepts audio files, renders an offline pr
 - JSON settings manifest
 - ZIP bundle fallback
 
+The Cumulative switch keeps the original audio in place while using the previous processed preview as the next processing input. Reset clears both players, generated exports, cumulative mode, and all slider values.
+
 ## Current Engine
 
 This first browser build uses a local TypeScript processing layer with speech-oriented PSOLA pitch shifting from `time-stretch`, spectral color filters, and a deterministic aperiodicity/texture stage. PyWORLD itself is Python/Cython and cannot run directly on GitHub Pages. The code keeps the processing boundary isolated so a compiled WORLD/WASM engine can replace the browser DSP engine later.

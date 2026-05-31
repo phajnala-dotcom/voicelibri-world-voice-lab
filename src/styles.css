@@ -109,6 +109,7 @@ h1 {
 
 .file-drop,
 .player-panel,
+.mode-panel,
 .controls,
 .actions {
   border: 1px solid rgba(244, 241, 222, 0.14);
@@ -145,6 +146,73 @@ h1 {
 .players {
   display: grid;
   gap: 14px;
+}
+
+.mode-panel {
+  margin-top: 14px;
+  padding: 10px 14px;
+}
+
+.toggle-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.toggle-copy {
+  display: grid;
+  gap: 2px;
+  font-weight: 800;
+}
+
+.toggle-sub {
+  color: rgba(244, 241, 222, 0.62);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.toggle-row input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.switch-visual {
+  position: relative;
+  width: 58px;
+  height: 32px;
+  border: 1px solid rgba(244, 241, 222, 0.18);
+  border-radius: 999px;
+  background: #1c2f38;
+}
+
+.switch-visual::after {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(244, 241, 222, 0.78);
+  content: '';
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+.toggle-row input:checked + .switch-visual {
+  background: #49c6a7;
+  border-color: #49c6a7;
+}
+
+.toggle-row input:checked + .switch-visual::after {
+  background: #0d181d;
+  transform: translateX(26px);
+}
+
+.toggle-row input:focus-visible + .switch-visual {
+  outline: 3px solid rgba(242, 184, 75, 0.52);
+  outline-offset: 3px;
 }
 
 .player-panel {
@@ -245,7 +313,8 @@ input[type="range"] {
 
 @media (hover: hover) {
   button:not(:disabled):hover,
-  .file-drop:hover {
+  .file-drop:hover,
+  .toggle-row:hover .switch-visual {
     border-color: rgba(73, 198, 167, 0.72);
   }
 }

@@ -1,5 +1,5 @@
 import './styles.css';
-import { decodeFile, encodeWav, makeObjectUrl, processVoice } from './audio';
+import { decodeFile, encodeWav, makeObjectUrl, processVoice, processVoiceSamples } from './audio';
 import { createExportArtifacts, downloadBlob, shareZip } from './exportBundle';
 import { DEFAULT_SETTINGS, SLIDERS, type ExportArtifacts, type SourceInfo, type VoiceSettings } from './types';
 
@@ -14,6 +14,8 @@ interface AppState {
   originalUrl: string | null;
   processedUrl: string | null;
   settings: VoiceSettings;
+  cumulativeProcessing: boolean;
+  processingPasses: number;
   status: string;
   busy: boolean;
 }
@@ -29,6 +31,8 @@ const state: AppState = {
   originalUrl: null,
   processedUrl: null,
   settings: { ...DEFAULT_SETTINGS },
+  cumulativeProcessing: false,
+  processingPasses: 0,
   status: 'Ready',
   busy: false,
 };
@@ -70,6 +74,17 @@ function render(): void {
         </div>
       </section>
 
+      <section class="mode-panel" aria-label="Processing mode">
+        <label class="toggle-row" for="cumulative-processing">
+          <span class="toggle-copy">
+            <span>Cumulative</span>
+            <span class="toggle-sub">${nextInputLabel()}</span>
+          </span>
+          <input id="cumulative-processing" type="checkbox" role="switch" ${state.cumulativeProcessing ? 'checked' : ''} ${state.busy ? 'disabled' : ''} />
+          <span class="switch-visual" aria-hidden="true"></span>
+        </label>
+      </section>
+
       <section class="controls" aria-label="Voice filter controls">
         ${SLIDERS.map((slider) => sliderMarkup(slider.key)).join('')}
       </section>
@@ -92,6 +107,7 @@ function render(): void {
 
 function bindEvents(): void {
   document.querySelector<HTMLInputElement>('#audio-file')?.addEventListener('change', handleFileChange);
+  document.querySelector<HTMLInputElement>('#cumulative-processing')?.addEventListener('change', handleCumulativeToggle);
   document.querySelector<HTMLButtonElement>('#process')?.addEventListener('click', processCurrentFile);
   document.querySelector<HTMLButtonElement>('#share')?.addEventListener('click', shareCurrentBundle);
   document.querySelector<HTMLButtonElement>('#download-zip')?.addEventListener('click', () => {
@@ -117,6 +133,13 @@ function bindEvents(): void {
       updateSliderValue(slider.key, value);
     });
   }
+}
+
+function handleCumulativeToggle(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  state.cumulativeProcessing = input.checked;
+  state.artifacts = null;
+  render();
 }
 
 async function handleFileChange(event: Event): Promise<void> {
@@ -148,6 +171,7 @@ async function handleFileChange(event: Event): Promise<void> {
     state.processedSamples = null;
     state.processedSampleRate = null;
     state.processedWarnings = [];
+    state.processingPasses = 0;
     state.artifacts = null;
     setBusy(false, 'Loaded');
   } catch (error) {
@@ -164,18 +188,31 @@ async function processCurrentFile(): Promise<void> {
   setBusy(true, 'Processing');
 
   try {
-    const processed = await processVoice(state.originalBuffer, state.settings);
+    const processedInput = state.processedSamples;
+    const processedInputSampleRate = state.processedSampleRate;
+    const useProcessedInput =
+      state.cumulativeProcessing && processedInput !== null && processedInputSampleRate !== null;
+    const processed = useProcessedInput
+      ? await processVoiceSamples(processedInput, processedInputSampleRate, state.settings)
+      : await processVoice(state.originalBuffer, state.settings);
+    const passCount = useProcessedInput ? state.processingPasses + 1 : 1;
     const wavBlob = encodeWav(processed.samples, processed.sampleRate);
     if (state.processedUrl) URL.revokeObjectURL(state.processedUrl);
     state.processedSamples = processed.samples;
     state.processedSampleRate = processed.sampleRate;
     state.processedWarnings = processed.warnings;
     state.processedUrl = makeObjectUrl(wavBlob);
+    state.processingPasses = passCount;
     state.artifacts = await createExportArtifacts({
       samples: processed.samples,
       sampleRate: processed.sampleRate,
       source: state.sourceInfo,
       settings: state.settings,
+      processing: {
+        cumulativeEnabled: state.cumulativeProcessing,
+        input: useProcessedInput ? 'processed' : 'original',
+        passCount,
+      },
       warnings: processed.warnings,
     });
     setBusy(false, processed.warnings.length > 0 ? 'Processed with warning' : 'Processed');
@@ -204,9 +241,11 @@ async function shareCurrentBundle(): Promise<void> {
 }
 
 function resetSettings(): void {
+  resetAudioState();
   state.settings = { ...DEFAULT_SETTINGS };
-  state.artifacts = null;
-  state.status = 'Reset';
+  state.cumulativeProcessing = false;
+  state.status = 'Ready';
+  state.busy = false;
   render();
 }
 
@@ -224,7 +263,20 @@ function resetAudioState(): void {
   state.processedSamples = null;
   state.processedSampleRate = null;
   state.processedWarnings = [];
+  state.processingPasses = 0;
   state.artifacts = null;
+}
+
+function nextInputLabel(): string {
+  if (!state.originalBuffer) {
+    return 'Next input: none';
+  }
+
+  if (state.cumulativeProcessing && state.processedSamples) {
+    return `Next input: processed pass ${state.processingPasses}`;
+  }
+
+  return 'Next input: original';
 }
 
 function revokeUrls(): void {

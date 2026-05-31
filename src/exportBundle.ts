@@ -1,12 +1,13 @@
 import { BlobReader, BlobWriter, ZipWriter } from '@zip.js/zip.js';
 import { encodeWav } from './audio';
-import type { ExportArtifacts, SourceInfo, VoiceSettings } from './types';
+import type { ExportArtifacts, ProcessingInfo, SourceInfo, VoiceSettings } from './types';
 
 interface ExportInput {
   samples: Float32Array;
   sampleRate: number;
   source: SourceInfo;
   settings: VoiceSettings;
+  processing: ProcessingInfo;
   warnings: string[];
 }
 
@@ -106,6 +107,11 @@ function makeTextLog(input: ExportInput): string {
     `Source sample rate: ${input.source.sampleRate} Hz`,
     `Source channels: ${input.source.channelCount}`,
     '',
+    'Processing:',
+    `Cumulative toggle: ${input.processing.cumulativeEnabled ? 'on' : 'off'}`,
+    `Input for this pass: ${input.processing.input === 'processed' ? 'previous processed audio' : 'original audio'}`,
+    `Processing pass count: ${input.processing.passCount}`,
+    '',
     'Slider values:',
     `Pitch: ${input.settings.pitchSemitones.toFixed(2)} semitones`,
     `Formant shift: ${input.settings.formantShift.toFixed(0)} percent`,
@@ -139,6 +145,7 @@ function makeJsonManifest(input: ExportInput, wavName: string, txtName: string):
       output: 'mono 16-bit PCM WAV',
     },
     source: input.source,
+    processing: input.processing,
     settings: {
       ...input.settings,
       analysisWindowSamples: 2 ** Math.round(input.settings.analysisWindowPower),

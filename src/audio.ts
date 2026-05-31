@@ -17,26 +17,34 @@ export async function decodeFile(file: File): Promise<AudioBuffer> {
 }
 
 export async function processVoice(buffer: AudioBuffer, settings: VoiceSettings): Promise<ProcessedAudio> {
+  return processVoiceSamples(mixToMono(buffer), buffer.sampleRate, settings);
+}
+
+export async function processVoiceSamples(
+  inputSamples: Float32Array,
+  sampleRate: number,
+  settings: VoiceSettings,
+): Promise<ProcessedAudio> {
   const warnings: string[] = [];
-  const mono = mixToMono(buffer);
-  let samples = mono;
+  const source = new Float32Array(inputSamples);
+  let samples: Float32Array<ArrayBufferLike> = source;
 
   if (Math.abs(settings.pitchSemitones) >= 0.01) {
     try {
-      samples = shiftPitchWithPsola(samples, buffer.sampleRate, settings);
+      samples = shiftPitchWithPsola(samples, sampleRate, settings);
     } catch (error) {
       warnings.push(`Pitch stage skipped: ${error instanceof Error ? error.message : String(error)}`);
-      samples = mono;
+      samples = source;
     }
   }
 
-  samples = await renderSpectralColor(samples, buffer.sampleRate, settings);
-  samples = applyTexture(samples, buffer.sampleRate, settings);
+  samples = await renderSpectralColor(samples, sampleRate, settings);
+  samples = applyTexture(samples, sampleRate, settings);
   samples = softLimit(samples);
 
   return {
-    samples: trimOrPad(samples, mono.length),
-    sampleRate: buffer.sampleRate,
+    samples: trimOrPad(samples, source.length),
+    sampleRate,
     warnings,
   };
 }
