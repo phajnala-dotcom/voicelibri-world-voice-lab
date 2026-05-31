@@ -9,7 +9,7 @@ The app runs fully in the browser. It accepts audio files, renders an offline pr
 - JSON settings manifest
 - ZIP bundle fallback
 
-The Cumulative switch keeps the original audio in place while using the previous processed preview as the next processing input. Reset clears both players, generated exports, cumulative mode, and all slider values.
+The Cumulative switch keeps the original audio in place while using the previous processed preview as the next processing input. Processed output is RMS-matched back to the original audio after each pass so repeated cumulative changes do not keep increasing loudness. Reset clears both players, generated exports, cumulative mode, and all slider values.
 
 ## Current Engine
 

@@ -1,5 +1,5 @@
 import './styles.css';
-import { decodeFile, encodeWav, makeObjectUrl, processVoice, processVoiceSamples } from './audio';
+import { decodeFile, encodeWav, makeObjectUrl, measureBufferRms, processVoice, processVoiceSamples } from './audio';
 import { createExportArtifacts, downloadBlob, shareZip } from './exportBundle';
 import { DEFAULT_SETTINGS, SLIDERS, type ExportArtifacts, type SourceInfo, type VoiceSettings } from './types';
 
@@ -7,6 +7,7 @@ interface AppState {
   file: File | null;
   sourceInfo: SourceInfo | null;
   originalBuffer: AudioBuffer | null;
+  originalRms: number | null;
   processedSamples: Float32Array | null;
   processedSampleRate: number | null;
   processedWarnings: string[];
@@ -24,6 +25,7 @@ const state: AppState = {
   file: null,
   sourceInfo: null,
   originalBuffer: null,
+  originalRms: null,
   processedSamples: null,
   processedSampleRate: null,
   processedWarnings: [],
@@ -158,6 +160,7 @@ async function handleFileChange(event: Event): Promise<void> {
     const originalBlob = encodeWav(buffer.getChannelData(0), buffer.sampleRate);
     state.file = file;
     state.originalBuffer = buffer;
+    state.originalRms = measureBufferRms(buffer);
     state.sourceInfo = {
       name: file.name,
       type: file.type,
@@ -193,8 +196,8 @@ async function processCurrentFile(): Promise<void> {
     const useProcessedInput =
       state.cumulativeProcessing && processedInput !== null && processedInputSampleRate !== null;
     const processed = useProcessedInput
-      ? await processVoiceSamples(processedInput, processedInputSampleRate, state.settings)
-      : await processVoice(state.originalBuffer, state.settings);
+      ? await processVoiceSamples(processedInput, processedInputSampleRate, state.settings, state.originalRms ?? undefined)
+      : await processVoice(state.originalBuffer, state.settings, state.originalRms ?? undefined);
     const passCount = useProcessedInput ? state.processingPasses + 1 : 1;
     const wavBlob = encodeWav(processed.samples, processed.sampleRate);
     if (state.processedUrl) URL.revokeObjectURL(state.processedUrl);
@@ -212,6 +215,7 @@ async function processCurrentFile(): Promise<void> {
         cumulativeEnabled: state.cumulativeProcessing,
         input: useProcessedInput ? 'processed' : 'original',
         passCount,
+        loudness: processed.loudness,
       },
       warnings: processed.warnings,
     });
@@ -260,6 +264,7 @@ function resetAudioState(): void {
   state.file = null;
   state.sourceInfo = null;
   state.originalBuffer = null;
+  state.originalRms = null;
   state.processedSamples = null;
   state.processedSampleRate = null;
   state.processedWarnings = [];

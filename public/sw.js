@@ -1,4 +1,4 @@
-const CACHE_NAME = 'voicelibri-world-voice-lab-v3';
+const CACHE_NAME = 'voicelibri-world-voice-lab-v4';
 const ASSETS = [
   '/voicelibri-world-voice-lab/',
   '/voicelibri-world-voice-lab/manifest.webmanifest',

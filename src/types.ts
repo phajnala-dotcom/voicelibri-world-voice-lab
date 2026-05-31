@@ -23,12 +23,21 @@ export interface ProcessedAudio {
   samples: Float32Array;
   sampleRate: number;
   warnings: string[];
+  loudness: LoudnessInfo;
+}
+
+export interface LoudnessInfo {
+  targetRms: number;
+  outputRms: number;
+  outputPeak: number;
+  gainApplied: number;
 }
 
 export interface ProcessingInfo {
   cumulativeEnabled: boolean;
   input: 'original' | 'processed';
   passCount: number;
+  loudness: LoudnessInfo;
 }
 
 export interface ExportArtifacts {
@@ -68,8 +77,8 @@ export const SLIDERS: SliderDefinition[] = [
   {
     key: 'pitchSemitones',
     label: 'Pitch',
-    min: -8,
-    max: 8,
+    min: -3,
+    max: 3,
     step: 0.25,
     unit: 'st',
     format: (value) => `${value > 0 ? '+' : ''}${value.toFixed(2)} st`,
@@ -77,8 +86,8 @@ export const SLIDERS: SliderDefinition[] = [
   {
     key: 'formantShift',
     label: 'Formant Shift',
-    min: -35,
-    max: 35,
+    min: -10,
+    max: 10,
     step: 1,
     unit: '%',
     format: (value) => `${value > 0 ? '+' : ''}${value.toFixed(0)}%`,
@@ -96,7 +105,7 @@ export const SLIDERS: SliderDefinition[] = [
     key: 'texture',
     label: 'Aperiodic Texture',
     min: 0,
-    max: 40,
+    max: 15,
     step: 1,
     unit: '%',
     format: (value) => `${value.toFixed(0)}%`,

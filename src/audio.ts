@@ -1,5 +1,8 @@
 import { psola } from 'time-stretch';
-import type { ProcessedAudio, VoiceSettings } from './types';
+import type { LoudnessInfo, ProcessedAudio, VoiceSettings } from './types';
+
+const PEAK_CEILING = 0.98;
+const MIN_RMS = 0.000001;
 
 interface OfflineAudioContextWindow extends Window {
   webkitOfflineAudioContext?: typeof OfflineAudioContext;
@@ -16,14 +19,20 @@ export async function decodeFile(file: File): Promise<AudioBuffer> {
   }
 }
 
-export async function processVoice(buffer: AudioBuffer, settings: VoiceSettings): Promise<ProcessedAudio> {
-  return processVoiceSamples(mixToMono(buffer), buffer.sampleRate, settings);
+export async function processVoice(
+  buffer: AudioBuffer,
+  settings: VoiceSettings,
+  targetRms?: number,
+): Promise<ProcessedAudio> {
+  const source = mixToMono(buffer);
+  return processVoiceSamples(source, buffer.sampleRate, settings, targetRms ?? measureRms(source));
 }
 
 export async function processVoiceSamples(
   inputSamples: Float32Array,
   sampleRate: number,
   settings: VoiceSettings,
+  targetRms = measureRms(inputSamples),
 ): Promise<ProcessedAudio> {
   const warnings: string[] = [];
   const source = new Float32Array(inputSamples);
@@ -40,13 +49,22 @@ export async function processVoiceSamples(
 
   samples = await renderSpectralColor(samples, sampleRate, settings);
   samples = applyTexture(samples, sampleRate, settings);
-  samples = softLimit(samples);
+  const normalized = matchRmsToTarget(trimOrPad(samples, source.length), targetRms);
+
+  if (targetRms > MIN_RMS && Math.abs(normalized.loudness.outputRms / targetRms - 1) > 0.05) {
+    warnings.push('Loudness match was reduced to avoid clipping.');
+  }
 
   return {
-    samples: trimOrPad(samples, source.length),
+    samples: normalized.samples,
     sampleRate,
     warnings,
+    loudness: normalized.loudness,
   };
+}
+
+export function measureBufferRms(buffer: AudioBuffer): number {
+  return measureRms(mixToMono(buffer));
 }
 
 export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
@@ -216,16 +234,71 @@ function applyTexture(samples: Float32Array, sampleRate: number, settings: Voice
   return output;
 }
 
-function softLimit(samples: Float32Array): Float32Array {
+function matchRmsToTarget(samples: Float32Array, targetRms: number): { samples: Float32Array; loudness: LoudnessInfo } {
+  const inputRms = measureRms(samples);
+  const inputPeak = measurePeak(samples);
+
+  if (targetRms <= MIN_RMS || inputRms <= MIN_RMS || inputPeak <= 0) {
+    const output = new Float32Array(samples);
+    return {
+      samples: output,
+      loudness: {
+        targetRms,
+        outputRms: measureRms(output),
+        outputPeak: measurePeak(output),
+        gainApplied: 1,
+      },
+    };
+  }
+
+  const targetGain = targetRms / inputRms;
+  const peakSafeGain = PEAK_CEILING / inputPeak;
+  const gain = Math.min(targetGain, peakSafeGain);
+  const output = applyGain(samples, gain);
+
+  return {
+    samples: output,
+    loudness: {
+      targetRms,
+      outputRms: measureRms(output),
+      outputPeak: measurePeak(output),
+      gainApplied: gain,
+    },
+  };
+}
+
+function applyGain(samples: Float32Array, gain: number): Float32Array {
   const output = new Float32Array(samples.length);
-  const drive = 1.35;
-  const norm = Math.tanh(drive);
 
   for (let index = 0; index < samples.length; index += 1) {
-    output[index] = Math.tanh(samples[index] * drive) / norm;
+    output[index] = samples[index] * gain;
   }
 
   return output;
+}
+
+function measureRms(samples: Float32Array): number {
+  if (samples.length === 0) {
+    return 0;
+  }
+
+  let sumSquares = 0;
+
+  for (const sample of samples) {
+    sumSquares += sample * sample;
+  }
+
+  return Math.sqrt(sumSquares / samples.length);
+}
+
+function measurePeak(samples: Float32Array): number {
+  let peak = 0;
+
+  for (const sample of samples) {
+    peak = Math.max(peak, Math.abs(sample));
+  }
+
+  return peak;
 }
 
 function resampleToLength(input: Float32Array, targetLength: number): Float32Array {
