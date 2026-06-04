@@ -435,8 +435,11 @@ function registerServiceWorker(): void {
   }
 
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/voicelibri-world-voice-lab/sw.js').catch((error: unknown) => {
-      console.info('Service worker registration failed', error);
-    });
+    const serviceWorkerUrl = new URL(`${import.meta.env.BASE_URL}sw.js`, window.location.origin);
+    navigator.serviceWorker
+      .register(serviceWorkerUrl.pathname, { scope: import.meta.env.BASE_URL })
+      .catch((error: unknown) => {
+        console.info('Service worker registration failed', error);
+      });
   });
 }

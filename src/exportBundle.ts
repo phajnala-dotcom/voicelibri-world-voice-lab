@@ -125,7 +125,7 @@ function makeTextLog(input: ExportInput): string {
     ]),
     '',
     'Notes:',
-    'Only control values changed away from defaults are listed. Defaults that were not changed are intentionally omitted. The browser runtime now uses Rubber Band WebAssembly for pitch, formant, and tempo changes so the same engine can run on GitHub Pages without a server.',
+    'Only control values changed away from defaults are listed. Defaults that were not changed are intentionally omitted. The browser runtime now uses Rubber Band WebAssembly for pitch, formant, and tempo changes so the same engine can run as a static PWA without a server.',
   ];
 
   if (input.warnings.length > 0) {

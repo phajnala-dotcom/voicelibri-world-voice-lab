@@ -2,14 +2,14 @@
   "name": "VoiceLibri Rubber Band Lab",
   "short_name": "RB Lab",
   "description": "Mobile PWA for experimenting with VoiceLibri character voice filter presets.",
-  "start_url": "/voicelibri-world-voice-lab/",
-  "scope": "/voicelibri-world-voice-lab/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#101820",
   "theme_color": "#101820",
   "icons": [
     {
-      "src": "/voicelibri-world-voice-lab/icon.svg",
+      "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

@@ -1,6 +1,6 @@
 # VoiceLibri Rubber Band Lab
 
-Mobile-first GitHub Pages PWA for experimenting with Rubber Band voice transformation presets for VoiceLibri character voices.
+Mobile-first static PWA for experimenting with Rubber Band voice transformation presets for VoiceLibri character voices.
 
 The app runs fully in the browser. It accepts audio files, renders an offline processed preview, plays original and processed audio, and exports:
 
@@ -13,7 +13,17 @@ The Cumulative switch keeps the original audio in place while using the previous
 
 ## Current Engine
 
-This build uses the Rubber Band library compiled to WebAssembly so pitch, formant, and tempo processing run directly in the browser on GitHub Pages. The UI now keeps only the controls that map directly to the Rubber Band engine.
+This build uses the Rubber Band library compiled to WebAssembly so pitch, formant, and tempo processing run directly in the browser from any static host. The UI now keeps only the controls that map directly to the Rubber Band engine.
+
+## Deployment
+
+The simplest deployment target is Vercel:
+
+1. Import the repository into Vercel.
+2. Keep the detected Vite settings.
+3. Deploy with the default root path.
+
+The app now defaults to `/` and is host-agnostic. If you ever need a subpath deployment again, set `VITE_PUBLIC_BASE_PATH=/your-subpath/` for the build.
 
 ## Local Commands
 

@@ -1,12 +1,16 @@
-const CACHE_NAME = 'voicelibri-world-voice-lab-v7';
-const ASSETS = [
-  '/voicelibri-world-voice-lab/',
-  '/voicelibri-world-voice-lab/manifest.webmanifest',
-  '/voicelibri-world-voice-lab/icon.svg',
-];
+const CACHE_NAME = 'voicelibri-world-voice-lab-v8';
+
+function getAssets() {
+  const scopeUrl = new URL(self.registration.scope);
+  return [
+    scopeUrl.href,
+    new URL('manifest.webmanifest', scopeUrl).href,
+    new URL('icon.svg', scopeUrl).href,
+  ];
+}
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(getAssets())));
   self.skipWaiting();
 });
 
