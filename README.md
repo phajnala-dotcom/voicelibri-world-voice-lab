@@ -15,7 +15,7 @@ The Cumulative switch keeps the original audio in place while using the previous
 
 Pitch and tempo are processed in a Vercel server function through FFmpeg's `rubberband` filter using `formant=preserved` and `pitchq=quality`.
 
-FFmpeg does not expose a separate formant-scale control, so when the Formants slider is changed away from `100%`, the app applies that specific pass in-browser with Rubber Band WebAssembly after the server render.
+FFmpeg does not expose a separate formant-scale control, so when the Formants slider is changed away from `100%`, the app applies that specific pass in-browser with Rubber Band WebAssembly after the server render. Large requests automatically fall back to the in-browser Rubber Band engine so Vercel request-size limits do not block processing.
 
 ## Deployment
 

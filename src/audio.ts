@@ -5,6 +5,9 @@ import type { LoudnessInfo, ProcessedAudio, VoiceSettings } from './types';
 const PEAK_CEILING = 0.98;
 const MIN_RMS = 0.000001;
 const DEFAULT_CHUNK_SIZE = 4096;
+const WAV_HEADER_BYTES = 44;
+const WAV_BYTES_PER_SAMPLE = 2;
+const MAX_SERVER_RENDER_BODY_BYTES = 3_500_000;
 const RUBBERBAND_BASE_OPTIONS =
   RubberBandOption.RubberBandOptionProcessOffline |
   RubberBandOption.RubberBandOptionStretchPrecise |
@@ -43,12 +46,27 @@ export async function processVoiceSamples(
   const warnings: string[] = [];
   const source: Float32Array<ArrayBufferLike> = new Float32Array(inputSamples);
   let transformed: Float32Array<ArrayBufferLike> = source;
+  let usedBrowserRender = false;
 
   if (requiresServerRender(settings)) {
-    transformed = await renderServerRubberBand(transformed, sampleRate, settings);
+    if (shouldPreferBrowserRender(transformed.length)) {
+      transformed = await renderRubberBand(transformed, sampleRate, settings);
+      usedBrowserRender = true;
+    } else {
+      try {
+        transformed = await renderServerRubberBand(transformed, sampleRate, settings);
+      } catch (error) {
+        if (!isPayloadTooLargeError(error)) {
+          throw error;
+        }
+
+        transformed = await renderRubberBand(transformed, sampleRate, settings);
+        usedBrowserRender = true;
+      }
+    }
   }
 
-  if (requiresSeparateFormantScale(settings)) {
+  if (!usedBrowserRender && requiresSeparateFormantScale(settings)) {
     transformed = await renderRubberBand(transformed, sampleRate, {
       pitchSemitones: 0,
       formantScale: settings.formantScale,
@@ -269,6 +287,18 @@ function requiresServerRender(settings: VoiceSettings): boolean {
 
 function requiresSeparateFormantScale(settings: VoiceSettings): boolean {
   return Math.abs(settings.formantScale - 100) >= 0.01;
+}
+
+function shouldPreferBrowserRender(sampleCount: number): boolean {
+  return estimateWavBodySize(sampleCount) >= MAX_SERVER_RENDER_BODY_BYTES;
+}
+
+function estimateWavBodySize(sampleCount: number): number {
+  return WAV_HEADER_BYTES + sampleCount * WAV_BYTES_PER_SAMPLE;
+}
+
+function isPayloadTooLargeError(error: unknown): boolean {
+  return error instanceof Error && /(status 413|payload too large)/i.test(error.message);
 }
 
 async function decodeArrayBuffer(arrayBuffer: ArrayBuffer): Promise<AudioBuffer> {
