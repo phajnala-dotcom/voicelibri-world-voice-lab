@@ -16,7 +16,7 @@ export async function createExportArtifacts(input: ExportInput): Promise<ExportA
   const wavName = `${baseName}.wav`;
   const txtName = `${baseName}-settings.txt`;
   const jsonName = `${baseName}-settings.json`;
-  const zipName = `${baseName}-voicelibri-world-lab.zip`;
+  const zipName = `${baseName}-voicelibri-rubberband-lab.zip`;
   const wavBlob = encodeWav(input.samples, input.sampleRate);
   const text = makeTextLog(input);
   const manifest = makeJsonManifest(input, wavName, txtName);
@@ -54,7 +54,7 @@ export async function shareZip(artifacts: ExportArtifacts): Promise<boolean> {
   if (navigator.canShare({ files })) {
     await navigator.share({
       files,
-      title: 'VoiceLibri WORLD Voice Lab export',
+      title: 'VoiceLibri Rubber Band Lab export',
     });
     return true;
   }
@@ -67,7 +67,7 @@ export async function shareZip(artifacts: ExportArtifacts): Promise<boolean> {
 
   await navigator.share({
     files: [file],
-    title: 'VoiceLibri WORLD Voice Lab export',
+    title: 'VoiceLibri Rubber Band Lab export',
   });
   return true;
 }
@@ -95,10 +95,10 @@ async function zipFiles(files: Array<[string, Blob]>): Promise<Blob> {
 
 function makeTextLog(input: ExportInput): string {
   const rows = [
-    'VoiceLibri WORLD Voice Lab',
+    'VoiceLibri Rubber Band Lab',
     '',
     `Created: ${new Date().toISOString()}`,
-    `Engine: browser-dsp-world-parameter-lab`,
+    'Engine: ffmpeg-rubberband-server',
     `Source file: ${input.source.name}`,
     `Source type: ${input.source.type || 'unknown'}`,
     `Source size: ${input.source.size} bytes`,
@@ -115,7 +115,7 @@ function makeTextLog(input: ExportInput): string {
     `Output peak: ${input.processing.loudness.outputPeak.toFixed(6)}`,
     `Loudness gain applied: ${input.processing.loudness.gainApplied.toFixed(6)}`,
     '',
-    'Changed sliders in final pass:',
+    'Changed controls in final pass:',
     ...formatChangedSettings(input.processing.changedSettings),
     '',
     'Cumulative adjustment history:',
@@ -125,7 +125,7 @@ function makeTextLog(input: ExportInput): string {
     ]),
     '',
     'Notes:',
-    'Only slider values changed away from defaults are listed. Defaults that were not changed are intentionally omitted. PyWORLD is Python/Cython and cannot run directly on GitHub Pages. This export records the browser DSP lab settings so matching presets can be evaluated and later ported to a compiled WORLD/WASM or backend PyWORLD processor.',
+    'Only control values changed away from defaults are listed. Defaults that were not changed are intentionally omitted. Pitch and tempo are processed server-side through FFmpeg Rubber Band using formant=preserved and pitchq=quality. If the Formants slider is changed away from 100%, the separate formant-scale pass is applied in-browser because FFmpeg does not expose that control independently.',
   ];
 
   if (input.warnings.length > 0) {
@@ -137,12 +137,12 @@ function makeTextLog(input: ExportInput): string {
 
 function makeJsonManifest(input: ExportInput, wavName: string, txtName: string): Record<string, unknown> {
   return {
-    app: 'VoiceLibri WORLD Voice Lab',
+    app: 'VoiceLibri Rubber Band Lab',
     version: '0.1.0',
     createdAt: new Date().toISOString(),
     engine: {
-      id: 'browser-dsp-world-parameter-lab',
-      worldIntegration: 'planned compiled WORLD/WASM replacement point',
+      id: 'ffmpeg-rubberband-server',
+      library: 'FFmpeg Rubber Band + browser formant pass when needed',
       output: 'mono 16-bit PCM WAV',
     },
     source: input.source,

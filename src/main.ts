@@ -65,8 +65,8 @@ function render(): void {
     <main class="shell">
       <section class="masthead">
         <div>
-          <p class="eyebrow">VoiceLibri experiment</p>
-          <h1>WORLD Voice Lab</h1>
+          <p class="eyebrow">VoiceLibri server lab</p>
+          <h1>Rubber Band Lab</h1>
         </div>
         <span class="status ${state.busy ? 'status-busy' : ''}">${state.status}</span>
       </section>
@@ -97,7 +97,8 @@ function render(): void {
         </label>
       </section>
 
-      <section class="controls" aria-label="Voice filter controls">
+      <section class="controls" aria-label="FFmpeg and Rubber Band controls">
+        <p class="engine-note">Pitch and tempo run through server-side FFmpeg + Rubber Band with <code>formant=preserved</code> and <code>pitchq=quality</code>. Separate formant scaling stays available.</p>
         ${SLIDERS.map((slider) => sliderMarkup(slider.key)).join('')}
       </section>
 
@@ -435,8 +436,11 @@ function registerServiceWorker(): void {
   }
 
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/voicelibri-world-voice-lab/sw.js').catch((error: unknown) => {
-      console.info('Service worker registration failed', error);
-    });
+    const serviceWorkerUrl = new URL(`${import.meta.env.BASE_URL}sw.js`, window.location.origin);
+    navigator.serviceWorker
+      .register(serviceWorkerUrl.pathname, { scope: import.meta.env.BASE_URL })
+      .catch((error: unknown) => {
+        console.info('Service worker registration failed', error);
+      });
   });
 }
