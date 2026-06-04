@@ -98,7 +98,7 @@ function makeTextLog(input: ExportInput): string {
     'VoiceLibri Rubber Band Lab',
     '',
     `Created: ${new Date().toISOString()}`,
-    `Engine: rubberband-wasm-browser-engine`,
+    'Engine: ffmpeg-rubberband-server',
     `Source file: ${input.source.name}`,
     `Source type: ${input.source.type || 'unknown'}`,
     `Source size: ${input.source.size} bytes`,
@@ -125,7 +125,7 @@ function makeTextLog(input: ExportInput): string {
     ]),
     '',
     'Notes:',
-    'Only control values changed away from defaults are listed. Defaults that were not changed are intentionally omitted. The browser runtime now uses Rubber Band WebAssembly for pitch, formant, and tempo changes so the same engine can run as a static PWA without a server.',
+    'Only control values changed away from defaults are listed. Defaults that were not changed are intentionally omitted. Pitch and tempo are processed server-side through FFmpeg Rubber Band using formant=preserved and pitchq=quality. If the Formants slider is changed away from 100%, the separate formant-scale pass is applied in-browser because FFmpeg does not expose that control independently.',
   ];
 
   if (input.warnings.length > 0) {
@@ -141,8 +141,8 @@ function makeJsonManifest(input: ExportInput, wavName: string, txtName: string):
     version: '0.1.0',
     createdAt: new Date().toISOString(),
     engine: {
-      id: 'rubberband-wasm-browser-engine',
-      library: 'Rubber Band',
+      id: 'ffmpeg-rubberband-server',
+      library: 'FFmpeg Rubber Band + browser formant pass when needed',
       output: 'mono 16-bit PCM WAV',
     },
     source: input.source,

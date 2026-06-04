@@ -246,6 +246,19 @@ audio {
   padding: 14px;
 }
 
+.engine-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: rgba(244, 241, 222, 0.74);
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.engine-note code {
+  font: inherit;
+  color: #f2b84b;
+}
+
 .slider-row {
   display: grid;
   gap: 8px;

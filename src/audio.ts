@@ -42,9 +42,23 @@ export async function processVoiceSamples(
 ): Promise<ProcessedAudio> {
   const warnings: string[] = [];
   const source = new Float32Array(inputSamples);
-  const transformed = hasAudibleChange(settings)
-    ? await renderRubberBand(source, sampleRate, settings)
-    : source;
+  let transformed = source;
+
+  if (requiresServerRender(settings)) {
+    transformed = await renderServerRubberBand(transformed, sampleRate, settings);
+  }
+
+  if (requiresSeparateFormantScale(settings)) {
+    transformed = await renderRubberBand(transformed, sampleRate, {
+      pitchSemitones: 0,
+      formantScale: settings.formantScale,
+      tempoPercent: 100,
+    });
+    warnings.push(
+      'Separate formant scaling is applied in-browser because ffmpeg Rubber Band exposes preserved formants but not an independent formant-scale control.',
+    );
+  }
+
   const normalized = matchRmsToTarget(transformed, targetRms);
 
   if (targetRms > MIN_RMS && Math.abs(normalized.loudness.outputRms / targetRms - 1) > 0.05) {
@@ -174,6 +188,31 @@ async function renderRubberBand(
   return startDelay > 0 && startDelay < output.length ? new Float32Array(output.subarray(startDelay)) : output;
 }
 
+async function renderServerRubberBand(
+  samples: Float32Array,
+  sampleRate: number,
+  settings: VoiceSettings,
+): Promise<Float32Array> {
+  const query = new URLSearchParams({
+    pitchSemitones: String(settings.pitchSemitones),
+    tempoPercent: String(settings.tempoPercent),
+  });
+  const response = await fetch(`/api/process?${query.toString()}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'audio/wav',
+    },
+    body: encodeWav(samples, sampleRate),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readServerError(response));
+  }
+
+  const buffer = await decodeArrayBuffer(await response.arrayBuffer());
+  return mixToMono(buffer);
+}
+
 function drainAvailableSamples(
   api: RubberBandInterface,
   state: number,
@@ -224,12 +263,31 @@ async function initializeRubberBandApi(): Promise<RubberBandInterface> {
   }
 }
 
-function hasAudibleChange(settings: VoiceSettings): boolean {
-  return (
-    Math.abs(settings.pitchSemitones) >= 0.01 ||
-    Math.abs(settings.formantScale - 100) >= 0.01 ||
-    Math.abs(settings.tempoPercent - 100) >= 0.01
-  );
+function requiresServerRender(settings: VoiceSettings): boolean {
+  return Math.abs(settings.pitchSemitones) >= 0.01 || Math.abs(settings.tempoPercent - 100) >= 0.01;
+}
+
+function requiresSeparateFormantScale(settings: VoiceSettings): boolean {
+  return Math.abs(settings.formantScale - 100) >= 0.01;
+}
+
+async function decodeArrayBuffer(arrayBuffer: ArrayBuffer): Promise<AudioBuffer> {
+  const context = new AudioContext();
+
+  try {
+    return await context.decodeAudioData(arrayBuffer.slice(0));
+  } finally {
+    await context.close().catch(() => undefined);
+  }
+}
+
+async function readServerError(response: Response): Promise<string> {
+  try {
+    const payload = await response.json() as { error?: string };
+    return payload.error || `Server processing failed with status ${response.status}.`;
+  } catch {
+    return `Server processing failed with status ${response.status}.`;
+  }
 }
 
 function mixToMono(buffer: AudioBuffer): Float32Array {

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Mobile-first static PWA for experimenting with lightweight voice filter presets for VoiceLibri.",
+  "description": "Mobile-first Vercel PWA for experimenting with FFmpeg Rubber Band voice processing presets for VoiceLibri.",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc && vite build",

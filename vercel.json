@@ -3,6 +3,13 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/process.js": {
+      "memory": 1024,
+      "maxDuration": 60,
+      "includeFiles": "api/bin/**"
+    }
+  },
   "headers": [
     {
       "source": "/sw.js",

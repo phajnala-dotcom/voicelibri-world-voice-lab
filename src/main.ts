@@ -65,7 +65,7 @@ function render(): void {
     <main class="shell">
       <section class="masthead">
         <div>
-          <p class="eyebrow">VoiceLibri experiment</p>
+          <p class="eyebrow">VoiceLibri server lab</p>
           <h1>Rubber Band Lab</h1>
         </div>
         <span class="status ${state.busy ? 'status-busy' : ''}">${state.status}</span>
@@ -97,7 +97,8 @@ function render(): void {
         </label>
       </section>
 
-      <section class="controls" aria-label="Rubber Band controls">
+      <section class="controls" aria-label="FFmpeg and Rubber Band controls">
+        <p class="engine-note">Pitch and tempo run through server-side FFmpeg + Rubber Band with <code>formant=preserved</code> and <code>pitchq=quality</code>. Separate formant scaling stays available.</p>
         ${SLIDERS.map((slider) => sliderMarkup(slider.key)).join('')}
       </section>
 
