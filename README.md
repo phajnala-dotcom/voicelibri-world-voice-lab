@@ -20,10 +20,17 @@ This build uses the Rubber Band library compiled to WebAssembly so pitch, forman
 The simplest deployment target is Vercel:
 
 1. Import the repository into Vercel.
-2. Keep the detected Vite settings.
-3. Deploy with the default root path.
+2. Use `main` as the production branch.
+3. Keep the root directory empty.
+4. Use:
+   - Install Command: `npm ci`
+   - Build Command: `npm run build`
+   - Output Directory: `dist`
+5. Deploy with the default root path.
 
-The app now defaults to `/` and is host-agnostic. If you ever need a subpath deployment again, set `VITE_PUBLIC_BASE_PATH=/your-subpath/` for the build.
+The app now defaults to `/` and is host-agnostic. No extra Vercel environment variables are required for the standard deployment. If you ever need a subpath deployment again, set `VITE_PUBLIC_BASE_PATH=/your-subpath/` for the build.
+
+`vercel.json` also keeps `sw.js` and the web manifest revalidating cleanly while allowing the hashed WASM asset to stay cached aggressively.
 
 ## Local Commands
 
