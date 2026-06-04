@@ -41,8 +41,8 @@ export async function processVoiceSamples(
   targetRms = measureRms(inputSamples),
 ): Promise<ProcessedAudio> {
   const warnings: string[] = [];
-  const source = new Float32Array(inputSamples);
-  let transformed = source;
+  const source: Float32Array<ArrayBufferLike> = new Float32Array(inputSamples);
+  let transformed: Float32Array<ArrayBufferLike> = source;
 
   if (requiresServerRender(settings)) {
     transformed = await renderServerRubberBand(transformed, sampleRate, settings);
