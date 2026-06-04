@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@zip.js/zip.js": "^2.8.26",
-    "time-stretch": "^1.2.1"
+    "rubberband-wasm": "^3.3.0"
   },
   "devDependencies": {
     "@vitejs/plugin-legacy": "^6.1.0",

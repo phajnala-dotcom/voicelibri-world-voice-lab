@@ -1,6 +1,6 @@
 {
-  "name": "VoiceLibri WORLD Voice Lab",
-  "short_name": "WORLD Lab",
+  "name": "VoiceLibri Rubber Band Lab",
+  "short_name": "RB Lab",
   "description": "Mobile PWA for experimenting with VoiceLibri character voice filter presets.",
   "start_url": "/voicelibri-world-voice-lab/",
   "scope": "/voicelibri-world-voice-lab/",

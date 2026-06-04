@@ -66,7 +66,7 @@ function render(): void {
       <section class="masthead">
         <div>
           <p class="eyebrow">VoiceLibri experiment</p>
-          <h1>WORLD Voice Lab</h1>
+          <h1>Rubber Band Lab</h1>
         </div>
         <span class="status ${state.busy ? 'status-busy' : ''}">${state.status}</span>
       </section>
@@ -97,7 +97,7 @@ function render(): void {
         </label>
       </section>
 
-      <section class="controls" aria-label="Voice filter controls">
+      <section class="controls" aria-label="Rubber Band controls">
         ${SLIDERS.map((slider) => sliderMarkup(slider.key)).join('')}
       </section>
 

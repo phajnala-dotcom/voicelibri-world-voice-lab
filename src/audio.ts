@@ -1,12 +1,18 @@
-import { psola } from 'time-stretch';
+import { RubberBandInterface, RubberBandOption } from 'rubberband-wasm';
+import rubberBandWasmUrl from 'rubberband-wasm/dist/rubberband.wasm?url';
 import type { LoudnessInfo, ProcessedAudio, VoiceSettings } from './types';
 
 const PEAK_CEILING = 0.98;
 const MIN_RMS = 0.000001;
+const DEFAULT_CHUNK_SIZE = 4096;
+const RUBBERBAND_BASE_OPTIONS =
+  RubberBandOption.RubberBandOptionProcessOffline |
+  RubberBandOption.RubberBandOptionStretchPrecise |
+  RubberBandOption.RubberBandOptionPitchHighQuality |
+  RubberBandOption.RubberBandOptionWindowShort |
+  RubberBandOption.RubberBandOptionEngineFiner;
 
-interface OfflineAudioContextWindow extends Window {
-  webkitOfflineAudioContext?: typeof OfflineAudioContext;
-}
+let rubberBandApiPromise: Promise<RubberBandInterface> | null = null;
 
 export async function decodeFile(file: File): Promise<AudioBuffer> {
   const context = new AudioContext();
@@ -36,20 +42,10 @@ export async function processVoiceSamples(
 ): Promise<ProcessedAudio> {
   const warnings: string[] = [];
   const source = new Float32Array(inputSamples);
-  let samples: Float32Array<ArrayBufferLike> = source;
-
-  if (Math.abs(settings.pitchSemitones) >= 0.01) {
-    try {
-      samples = shiftPitchWithPsola(samples, sampleRate, settings);
-    } catch (error) {
-      warnings.push(`Pitch stage skipped: ${error instanceof Error ? error.message : String(error)}`);
-      samples = source;
-    }
-  }
-
-  samples = await renderSpectralColor(samples, sampleRate, settings);
-  samples = applyTexture(samples, sampleRate, settings);
-  const normalized = matchRmsToTarget(trimOrPad(samples, source.length), targetRms);
+  const transformed = hasAudibleChange(settings)
+    ? await renderRubberBand(source, sampleRate, settings)
+    : source;
+  const normalized = matchRmsToTarget(transformed, targetRms);
 
   if (targetRms > MIN_RMS && Math.abs(normalized.loudness.outputRms / targetRms - 1) > 0.05) {
     warnings.push('Loudness match was reduced to avoid clipping.');
@@ -103,6 +99,139 @@ export function makeObjectUrl(blob: Blob): string {
   return URL.createObjectURL(blob);
 }
 
+async function renderRubberBand(
+  samples: Float32Array,
+  sampleRate: number,
+  settings: VoiceSettings,
+): Promise<Float32Array> {
+  const api = await getRubberBandApi();
+  const timeRatio = clamp(100 / settings.tempoPercent, 0.5, 2);
+  const pitchScale = 2 ** (settings.pitchSemitones / 12);
+  const formantScale = clamp(settings.formantScale / 100, 0.5, 2);
+  const preserveFormants = Math.abs(settings.formantScale - 100) < 0.000001;
+  const state = api.rubberband_new(
+    sampleRate,
+    1,
+    RUBBERBAND_BASE_OPTIONS |
+      (preserveFormants
+        ? RubberBandOption.RubberBandOptionFormantPreserved
+        : RubberBandOption.RubberBandOptionFormantShifted),
+    timeRatio,
+    pitchScale,
+  );
+
+  api.rubberband_set_expected_input_duration(state, samples.length);
+  api.rubberband_set_pitch_scale(state, pitchScale);
+  api.rubberband_set_time_ratio(state, timeRatio);
+  api.rubberband_set_formant_scale(state, formantScale);
+  api.rubberband_set_formant_option(
+    state,
+    preserveFormants
+      ? RubberBandOption.RubberBandOptionFormantPreserved
+      : RubberBandOption.RubberBandOptionFormantShifted,
+  );
+  const startDelay = Math.max(0, api.rubberband_get_start_delay(state));
+  const chunkSize = Math.max(api.rubberband_get_samples_required(state), DEFAULT_CHUNK_SIZE);
+  const channelArrayPtr = api.malloc(4);
+  const channelDataPtr = api.malloc(chunkSize * Float32Array.BYTES_PER_ELEMENT);
+  api.memWritePtr(channelArrayPtr, channelDataPtr);
+
+  const outputParts: Float32Array[] = [];
+  let totalLength = 0;
+
+  try {
+    for (const stage of ['study', 'process'] as const) {
+      let read = 0;
+
+      while (read < samples.length) {
+        const remaining = Math.min(chunkSize, samples.length - read);
+        api.memWrite(channelDataPtr, samples.subarray(read, read + remaining));
+        read += remaining;
+        const final = read >= samples.length ? 1 : 0;
+
+        if (stage === 'study') {
+          api.rubberband_study(state, channelArrayPtr, remaining, final);
+          continue;
+        }
+
+        api.rubberband_process(state, channelArrayPtr, remaining, final);
+        totalLength += drainAvailableSamples(api, state, channelArrayPtr, channelDataPtr, chunkSize, outputParts);
+      }
+    }
+
+    totalLength += drainAvailableSamples(api, state, channelArrayPtr, channelDataPtr, chunkSize, outputParts);
+  } finally {
+    api.free(channelDataPtr);
+    api.free(channelArrayPtr);
+    api.rubberband_delete(state);
+  }
+
+  if (totalLength === 0) {
+    return new Float32Array(samples);
+  }
+
+  const output = mergeParts(outputParts, totalLength);
+  return startDelay > 0 && startDelay < output.length ? new Float32Array(output.subarray(startDelay)) : output;
+}
+
+function drainAvailableSamples(
+  api: RubberBandInterface,
+  state: number,
+  channelArrayPtr: number,
+  channelDataPtr: number,
+  chunkSize: number,
+  outputParts: Float32Array[],
+): number {
+  let total = 0;
+
+  while (true) {
+    const available = api.rubberband_available(state);
+    if (available < 1) {
+      break;
+    }
+
+    const frames = Math.min(available, chunkSize);
+    const received = api.rubberband_retrieve(state, channelArrayPtr, frames);
+
+    if (received < 1) {
+      break;
+    }
+
+    const chunk = new Float32Array(api.memReadF32(channelDataPtr, received));
+    outputParts.push(chunk);
+    total += received;
+  }
+
+  return total;
+}
+
+async function getRubberBandApi(): Promise<RubberBandInterface> {
+  if (!rubberBandApiPromise) {
+    rubberBandApiPromise = initializeRubberBandApi();
+  }
+
+  return rubberBandApiPromise;
+}
+
+async function initializeRubberBandApi(): Promise<RubberBandInterface> {
+  try {
+    const module = await WebAssembly.compileStreaming(fetch(rubberBandWasmUrl));
+    return RubberBandInterface.initialize(module);
+  } catch {
+    const response = await fetch(rubberBandWasmUrl);
+    const module = await WebAssembly.compile(await response.arrayBuffer());
+    return RubberBandInterface.initialize(module);
+  }
+}
+
+function hasAudibleChange(settings: VoiceSettings): boolean {
+  return (
+    Math.abs(settings.pitchSemitones) >= 0.01 ||
+    Math.abs(settings.formantScale - 100) >= 0.01 ||
+    Math.abs(settings.tempoPercent - 100) >= 0.01
+  );
+}
+
 function mixToMono(buffer: AudioBuffer): Float32Array {
   const output = new Float32Array(buffer.length);
 
@@ -111,124 +240,6 @@ function mixToMono(buffer: AudioBuffer): Float32Array {
     for (let index = 0; index < data.length; index += 1) {
       output[index] += data[index] / buffer.numberOfChannels;
     }
-  }
-
-  return output;
-}
-
-function shiftPitchWithPsola(samples: Float32Array, sampleRate: number, settings: VoiceSettings): Float32Array {
-  const ratio = 2 ** (settings.pitchSemitones / 12);
-  const stretched = psola(samples, {
-    factor: ratio,
-    sampleRate,
-    minFreq: Math.min(settings.f0Floor, settings.f0Ceiling - 10),
-    maxFreq: Math.max(settings.f0Ceiling, settings.f0Floor + 10),
-  });
-
-  return resampleToLength(stretched, samples.length);
-}
-
-async function renderSpectralColor(
-  samples: Float32Array,
-  sampleRate: number,
-  settings: VoiceSettings,
-): Promise<Float32Array> {
-  const OfflineCtor = window.OfflineAudioContext ?? (window as OfflineAudioContextWindow).webkitOfflineAudioContext;
-
-  if (!OfflineCtor) {
-    return samples;
-  }
-
-  const context = new OfflineCtor(1, samples.length, sampleRate);
-  const buffer = context.createBuffer(1, samples.length, sampleRate);
-  buffer.getChannelData(0).set(samples);
-
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-
-  let current: AudioNode = source;
-  const filters = buildFilters(context, settings, sampleRate);
-
-  for (const filter of filters) {
-    current.connect(filter);
-    current = filter;
-  }
-
-  current.connect(context.destination);
-  source.start();
-
-  const rendered = await context.startRendering();
-  return new Float32Array(rendered.getChannelData(0));
-}
-
-function buildFilters(context: OfflineAudioContext, settings: VoiceSettings, sampleRate: number): BiquadFilterNode[] {
-  const filters: BiquadFilterNode[] = [];
-  const nyquist = sampleRate / 2;
-  const formantAmount = Math.abs(settings.formantShift);
-
-  if (formantAmount > 0) {
-    const shiftRatio = Math.max(0.65, Math.min(1.35, 1 + settings.formantShift / 100));
-    const gain = Math.min(6, formantAmount * 0.14);
-    const centers = [650, 1150, 2450, 3400];
-
-    for (const center of centers) {
-      const shifted = Math.max(120, Math.min(nyquist - 200, center * shiftRatio));
-      filters.push(makePeak(context, center, 1.15, -gain * 0.65));
-      filters.push(makePeak(context, shifted, 1.05, gain));
-    }
-  }
-
-  if (Math.abs(settings.spectralTilt) > 0) {
-    const amount = settings.spectralTilt;
-    const lowShelf = context.createBiquadFilter();
-    lowShelf.type = 'lowshelf';
-    lowShelf.frequency.value = 420;
-    lowShelf.gain.value = -amount * 0.08;
-
-    const highShelf = context.createBiquadFilter();
-    highShelf.type = 'highshelf';
-    highShelf.frequency.value = 2600;
-    highShelf.gain.value = amount * 0.12;
-
-    filters.push(lowShelf, highShelf);
-  }
-
-  return filters;
-}
-
-function makePeak(context: OfflineAudioContext, frequency: number, q: number, gain: number): BiquadFilterNode {
-  const filter = context.createBiquadFilter();
-  filter.type = 'peaking';
-  filter.frequency.value = frequency;
-  filter.Q.value = q;
-  filter.gain.value = gain;
-  return filter;
-}
-
-function applyTexture(samples: Float32Array, sampleRate: number, settings: VoiceSettings): Float32Array {
-  if (settings.texture <= 0 && settings.roughness <= 0) {
-    return samples;
-  }
-
-  const output = new Float32Array(samples.length);
-  const textureGain = settings.texture / 100 * 0.05;
-  const roughDepth = settings.roughness / 100 * 0.18;
-  let seed = 0x6d2b79f5;
-  let lastNoise = 0;
-
-  for (let index = 0; index < samples.length; index += 1) {
-    const sample = samples[index];
-    const time = index / sampleRate;
-    const modulator = 1 + roughDepth * (Math.sin(2 * Math.PI * 24 * time) * 0.65 + Math.sin(2 * Math.PI * 37 * time) * 0.35);
-    seed = (seed + 0x6d2b79f5) | 0;
-    let random = seed;
-    random = Math.imul(random ^ (random >>> 15), random | 1);
-    random ^= random + Math.imul(random ^ (random >>> 7), random | 61);
-    const white = (((random ^ (random >>> 14)) >>> 0) / 4294967296) * 2 - 1;
-    const colored = white - lastNoise * 0.82;
-    lastNoise = white;
-    const envelope = Math.min(1, Math.sqrt(Math.abs(sample)) * 1.7 + 0.08);
-    output[index] = sample * modulator + colored * textureGain * envelope;
   }
 
   return output;
@@ -301,33 +312,20 @@ function measurePeak(samples: Float32Array): number {
   return peak;
 }
 
-function resampleToLength(input: Float32Array, targetLength: number): Float32Array {
-  if (input.length === targetLength) {
-    return new Float32Array(input);
-  }
+function mergeParts(parts: Float32Array[], totalLength: number): Float32Array {
+  const output = new Float32Array(totalLength);
+  let offset = 0;
 
-  const output = new Float32Array(targetLength);
-  const ratio = (input.length - 1) / Math.max(1, targetLength - 1);
-
-  for (let index = 0; index < targetLength; index += 1) {
-    const position = index * ratio;
-    const left = Math.floor(position);
-    const right = Math.min(input.length - 1, left + 1);
-    const fraction = position - left;
-    output[index] = input[left] * (1 - fraction) + input[right] * fraction;
+  for (const part of parts) {
+    output.set(part, offset);
+    offset += part.length;
   }
 
   return output;
 }
 
-function trimOrPad(samples: Float32Array, length: number): Float32Array {
-  if (samples.length === length) {
-    return samples;
-  }
-
-  const output = new Float32Array(length);
-  output.set(samples.subarray(0, Math.min(samples.length, length)));
-  return output;
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
 function writeAscii(view: DataView, offset: number, value: string): void {

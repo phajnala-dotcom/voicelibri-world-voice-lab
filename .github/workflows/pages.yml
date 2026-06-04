@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - copilot/remove-pyw0rld-add-ffmpeg
   workflow_dispatch:
 
 permissions:

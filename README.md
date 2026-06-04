@@ -1,6 +1,6 @@
-# VoiceLibri WORLD Voice Lab
+# VoiceLibri Rubber Band Lab
 
-Mobile-first GitHub Pages PWA for experimenting with lightweight voice-filter presets for VoiceLibri character voices.
+Mobile-first GitHub Pages PWA for experimenting with Rubber Band voice transformation presets for VoiceLibri character voices.
 
 The app runs fully in the browser. It accepts audio files, renders an offline processed preview, plays original and processed audio, and exports:
 
@@ -13,7 +13,7 @@ The Cumulative switch keeps the original audio in place while using the previous
 
 ## Current Engine
 
-This first browser build uses a local TypeScript processing layer with speech-oriented PSOLA pitch shifting from `time-stretch`, spectral color filters, and a deterministic aperiodicity/texture stage. PyWORLD itself is Python/Cython and cannot run directly on GitHub Pages. The code keeps the processing boundary isolated so a compiled WORLD/WASM engine can replace the browser DSP engine later.
+This build uses the Rubber Band library compiled to WebAssembly so pitch, formant, and tempo processing run directly in the browser on GitHub Pages. The UI now keeps only the controls that map directly to the Rubber Band engine.
 
 ## Local Commands
 
@@ -25,4 +25,4 @@ npm run build
 
 ## iPhone Export
 
-Safari does not support `showDirectoryPicker()`, so a web app cannot permanently pin a user-visible Files folder. Use `Share Files` and choose a folder such as `VoiceLibri WORLD Lab` in the iOS Files sheet. The app shares WAV, TXT, and JSON as separate files first; ZIP remains available as a fallback.
+Safari does not support `showDirectoryPicker()`, so a web app cannot permanently pin a user-visible Files folder. Use `Share Files` and choose a folder such as `VoiceLibri Rubber Band Lab` in the iOS Files sheet. The app shares WAV, TXT, and JSON as separate files first; ZIP remains available as a fallback.
